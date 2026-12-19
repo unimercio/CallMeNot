@@ -39,6 +39,7 @@ import com.enrique.callguard.data.BlacklistItem
 import com.enrique.callguard.data.ScreenedCallLog
 import com.enrique.callguard.ui.CallGuardViewModel
 import com.enrique.callguard.ui.CallGuardViewModelFactory
+import com.enrique.callguard.ui.displayAction
 import com.enrique.callguard.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.*
@@ -229,9 +230,9 @@ fun DashboardScreen(
     val isEnabled by viewModel.isScreeningEnabled.collectAsState()
 
     val totalCalls = logs.size
-    val blockedCalls = logs.count { it.actionTaken == "REJECTED" }
-    val silencedCalls = logs.count { it.actionTaken == "SILENCED" }
-    val passedCalls = logs.count { it.actionTaken == "PASSED" }
+    val blockedCalls = logs.count { it.displayAction == "REJECTED" }
+    val silencedCalls = logs.count { it.displayAction == "SILENCED" }
+    val passedCalls = logs.count { it.displayAction == "PASSED" }
 
     LazyColumn(
         modifier = Modifier
@@ -701,8 +702,8 @@ fun CallLogScreen(viewModel: CallGuardViewModel) {
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(4.dp))
                                             .background(
-                                                when (log.actionTaken) {
-                                                    "REJECTED" -> GuardRed.copy(alpha = 0.15f)
+                                                when (log.displayAction) {
+                                                    "REJECTED", "RESPONSE FAILED" -> GuardRed.copy(alpha = 0.15f)
                                                     "SILENCED" -> GuardAmber.copy(alpha = 0.15f)
                                                     else -> GuardTeal.copy(alpha = 0.15f)
                                                 }
@@ -710,11 +711,11 @@ fun CallLogScreen(viewModel: CallGuardViewModel) {
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
                                         Text(
-                                            text = log.actionTaken,
+                                            text = log.displayAction,
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = when (log.actionTaken) {
-                                                "REJECTED" -> GuardRed
+                                            color = when (log.displayAction) {
+                                                "REJECTED", "RESPONSE FAILED" -> GuardRed
                                                 "SILENCED" -> GuardAmber
                                                 else -> GuardTeal
                                             }
@@ -737,7 +738,9 @@ fun CallLogScreen(viewModel: CallGuardViewModel) {
                             }
 
                             // Block shortcut button if not already in blacklist
-                            if (log.actionTaken != "REJECTED" && !blacklistNumbers.contains(log.number)) {
+                            if (log.bypassReason != "EMPTY_NUMBER" && log.actionTaken != "REJECTED" &&
+                                !blacklistNumbers.contains(log.number)
+                            ) {
                                 IconButton(
                                     onClick = { viewModel.addToBlacklist(log.number, "Blocked from Screened Logs") }
                                 ) {

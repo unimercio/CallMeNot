@@ -58,28 +58,8 @@ class CallGuardRepository(private val context: Context) {
                blacklistDao.findByNumber(number) != null
     }
 
-    suspend fun addCallLog(
-        number: String,
-        actionTaken: String,
-        reason: String,
-        verificationStatus: Int,
-        decisionLatencyMs: Long = 0,
-        isInContacts: Boolean? = null,
-        bypassReason: String? = null,
-        responseSent: Boolean = true
-    ) {
-        callLogDao.insert(
-            ScreenedCallLog(
-                number = number,
-                actionTaken = actionTaken,
-                reason = reason,
-                verificationStatus = verificationStatus,
-                decisionLatencyMs = decisionLatencyMs,
-                isInContacts = isInContacts,
-                bypassReason = bypassReason,
-                responseSent = responseSent
-            )
-        )
+    suspend fun addCallLog(log: ScreenedCallLog) {
+        callLogDao.insert(log)
     }
 
     suspend fun setCallVerdict(id: Long, verdict: String?) {

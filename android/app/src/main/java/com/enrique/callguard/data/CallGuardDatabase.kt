@@ -34,11 +34,13 @@ data class ScreenedCallLog(
     val actionTaken: String,
     val reason: String,
     val verificationStatus: Int,
-    val decisionLatencyMs: Long = 0,
+    // Callback entry to response dispatch. Existing v1 rows have no timing observation.
+    val decisionLatencyMs: Long? = null,
     val isInContacts: Boolean? = null,
     val bypassReason: String? = null,
     val userVerdict: String? = null, // "SPAM", "LEGITIMATE", "UNSURE"
-    val responseSent: Boolean = true
+    // True if dispatch returned, false if it threw, null for legacy rows.
+    val responseSent: Boolean? = null
 )
 
 // ==========================================
@@ -88,7 +90,7 @@ interface CallLogDao {
 // ROOM DATABASE CLASS
 // ==========================================
 
-@Database(entities = [BlacklistItem::class, ScreenedCallLog::class], version = 2, exportSchema = false)
+@Database(entities = [BlacklistItem::class, ScreenedCallLog::class], version = 2, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun blacklistDao(): BlacklistDao
     abstract fun callLogDao(): CallLogDao
@@ -99,27 +101,22 @@ abstract class AppDatabase : RoomDatabase() {
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE screened_call_logs ADD COLUMN decisionLatencyMs INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE screened_call_logs ADD COLUMN isInContacts INTEGER DEFAULT NULL")
-                db.execSQL("ALTER TABLE screened_call_logs ADD COLUMN bypassReason TEXT DEFAULT NULL")
-                db.execSQL("ALTER TABLE screened_call_logs ADD COLUMN userVerdict TEXT DEFAULT NULL")
-                db.execSQL("ALTER TABLE screened_call_logs ADD COLUMN responseSent INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE screened_call_logs ADD COLUMN decisionLatencyMs INTEGER")
+                db.execSQL("ALTER TABLE screened_call_logs ADD COLUMN isInContacts INTEGER")
+                db.execSQL("ALTER TABLE screened_call_logs ADD COLUMN bypassReason TEXT")
+                db.execSQL("ALTER TABLE screened_call_logs ADD COLUMN userVerdict TEXT")
+                db.execSQL("ALTER TABLE screened_call_logs ADD COLUMN responseSent INTEGER")
             }
         }
 
-        fun getDatabase(context: Context): AppDatabase {
-            return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
-                    context.applicationContext,
-                    AppDatabase::class.java,
-                    "call_guard_database"
-                )
+        internal fun open(context: Context, name: String): AppDatabase =
+            Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, name)
                 .addMigrations(MIGRATION_1_2)
-                .fallbackToDestructiveMigration()
                 .build()
-                INSTANCE = instance
-                instance
+
+        fun getDatabase(context: Context): AppDatabase =
+            INSTANCE ?: synchronized(this) {
+                INSTANCE ?: open(context, "call_guard_database").also { INSTANCE = it }
             }
-        }
     }
 }

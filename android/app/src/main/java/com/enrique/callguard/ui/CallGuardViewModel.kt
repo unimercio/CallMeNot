@@ -12,6 +12,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+// Legacy rows have no dispatch observation. Preserve their original labels.
+internal val ScreenedCallLog.displayAction: String
+    get() = if (responseSent == false) "RESPONSE FAILED" else actionTaken
+
 class CallGuardViewModel(private val repository: CallGuardRepository) : ViewModel() {
 
     val blacklist: StateFlow<List<BlacklistItem>> = repository.blacklistFlow
@@ -66,7 +70,7 @@ class CallGuardViewModel(private val repository: CallGuardRepository) : ViewMode
     }
 
     val totalBlockedCount: StateFlow<Int> = repository.callLogFlow
-        .map { list -> list.count { it.actionTaken == "REJECTED" } }
+        .map { list -> list.count { it.displayAction == "REJECTED" } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 }
 

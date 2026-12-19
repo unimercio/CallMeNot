@@ -38,14 +38,14 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
-      - name: Build Debug APK
+      - name: Test and build Debug APK
         id: gradle_build
         continue-on-error: true
         working-directory: android
         shell: bash
         run: |
           set -o pipefail
-          gradle assembleDebug --stacktrace --console=plain 2>&1 | tee ../gradle-build.log
+          gradle testDebugUnitTest assembleDebug --stacktrace --console=plain 2>&1 | tee ../gradle-build.log
 
       - name: Upload Gradle Build Log
         if: always()
