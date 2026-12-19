@@ -12,6 +12,35 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+// Legacy rows have no dispatch observation. Preserve their original labels.
+internal val ScreenedCallLog.displayAction: String
+    get() = when {
+        responseSent == false -> "RESPONSE FAILED"
+        bypassReason != null -> "BYPASSED"
+        else -> actionTaken
+    }
+
+internal data class ScreeningCounts(
+    val blocked: Int,
+    val silenced: Int,
+    val passed: Int,
+    val bypassed: Int,
+    val failed: Int
+) {
+    val screened: Int get() = blocked + silenced + passed
+}
+
+internal fun screeningCounts(logs: List<ScreenedCallLog>): ScreeningCounts {
+    val counts = logs.groupingBy { it.displayAction }.eachCount()
+    return ScreeningCounts(
+        blocked = counts["REJECTED"] ?: 0,
+        silenced = counts["SILENCED"] ?: 0,
+        passed = counts["PASSED"] ?: 0,
+        bypassed = counts["BYPASSED"] ?: 0,
+        failed = counts["RESPONSE FAILED"] ?: 0
+    )
+}
+
 class CallGuardViewModel(private val repository: CallGuardRepository) : ViewModel() {
 
     val blacklist: StateFlow<List<BlacklistItem>> = repository.blacklistFlow
@@ -53,6 +82,12 @@ class CallGuardViewModel(private val repository: CallGuardRepository) : ViewMode
         }
     }
 
+    fun setCallVerdict(id: Long, verdict: String?) {
+        viewModelScope.launch {
+            repository.setCallVerdict(id, verdict)
+        }
+    }
+
     fun clearCallLogs() {
         viewModelScope.launch {
             repository.clearCallLogs()
@@ -60,7 +95,7 @@ class CallGuardViewModel(private val repository: CallGuardRepository) : ViewMode
     }
 
     val totalBlockedCount: StateFlow<Int> = repository.callLogFlow
-        .map { list -> list.count { it.actionTaken == "REJECTED" } }
+        .map { list -> list.count { it.displayAction == "REJECTED" } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 }
 
