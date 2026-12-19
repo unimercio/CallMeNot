@@ -40,6 +40,7 @@ import com.enrique.callguard.data.ScreenedCallLog
 import com.enrique.callguard.ui.CallGuardViewModel
 import com.enrique.callguard.ui.CallGuardViewModelFactory
 import com.enrique.callguard.ui.displayAction
+import com.enrique.callguard.ui.screeningCounts
 import com.enrique.callguard.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.*
@@ -229,10 +230,7 @@ fun DashboardScreen(
     val logs by viewModel.callLogs.collectAsState()
     val isEnabled by viewModel.isScreeningEnabled.collectAsState()
 
-    val totalCalls = logs.size
-    val blockedCalls = logs.count { it.displayAction == "REJECTED" }
-    val silencedCalls = logs.count { it.displayAction == "SILENCED" }
-    val passedCalls = logs.count { it.displayAction == "PASSED" }
+    val counts = remember(logs) { screeningCounts(logs) }
 
     LazyColumn(
         modifier = Modifier
@@ -347,7 +345,7 @@ fun DashboardScreen(
                         Icon(Icons.Default.Block, contentDescription = "Blocked", tint = GuardRed)
                         Spacer(modifier = Modifier.height(8.dp))
                         Text("Blocked", fontSize = 12.sp, color = MutedText)
-                        Text(blockedCalls.toString(), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = GuardRed)
+                        Text(counts.blocked.toString(), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = GuardRed)
                     }
                 }
 
@@ -363,7 +361,7 @@ fun DashboardScreen(
                         Icon(Icons.Default.VolumeMute, contentDescription = "Silenced", tint = GuardAmber)
                         Spacer(modifier = Modifier.height(8.dp))
                         Text("Silenced", fontSize = 12.sp, color = MutedText)
-                        Text(silencedCalls.toString(), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = GuardAmber)
+                        Text(counts.silenced.toString(), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = GuardAmber)
                     }
                 }
 
@@ -379,7 +377,7 @@ fun DashboardScreen(
                         Icon(Icons.Default.CheckCircle, contentDescription = "Passed", tint = GuardTeal)
                         Spacer(modifier = Modifier.height(8.dp))
                         Text("Passed", fontSize = 12.sp, color = MutedText)
-                        Text(passedCalls.toString(), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = GuardTeal)
+                        Text(counts.passed.toString(), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = GuardTeal)
                     }
                 }
             }
@@ -397,11 +395,11 @@ fun DashboardScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("Total Calls Intercepted", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = LightText)
-                        Text("Since installation", fontSize = 11.sp, color = MutedText)
+                        Text("Screened calls in history", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = LightText)
+                        Text("${counts.bypassed} bypassed · ${counts.failed} failed responses", fontSize = 11.sp, color = MutedText)
                     }
                     Text(
-                        text = totalCalls.toString(),
+                        text = counts.screened.toString(),
                         fontSize = 32.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = AccentLight
@@ -704,7 +702,7 @@ fun CallLogScreen(viewModel: CallGuardViewModel) {
                                             .background(
                                                 when (log.displayAction) {
                                                     "REJECTED", "RESPONSE FAILED" -> GuardRed.copy(alpha = 0.15f)
-                                                    "SILENCED" -> GuardAmber.copy(alpha = 0.15f)
+                                                    "SILENCED", "BYPASSED" -> GuardAmber.copy(alpha = 0.15f)
                                                     else -> GuardTeal.copy(alpha = 0.15f)
                                                 }
                                             )
@@ -716,7 +714,7 @@ fun CallLogScreen(viewModel: CallGuardViewModel) {
                                             fontWeight = FontWeight.ExtraBold,
                                             color = when (log.displayAction) {
                                                 "REJECTED", "RESPONSE FAILED" -> GuardRed
-                                                "SILENCED" -> GuardAmber
+                                                "SILENCED", "BYPASSED" -> GuardAmber
                                                 else -> GuardTeal
                                             }
                                         )
@@ -800,7 +798,7 @@ fun SettingsScreen(viewModel: CallGuardViewModel) {
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Enable Call Screening", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = LightText)
-                        Text("Actively intercept and screen incoming numbers", fontSize = 12.sp, color = MutedText)
+                        Text("When off, calls ring through without a new history entry.", fontSize = 12.sp, color = MutedText)
                     }
                     Switch(
                         checked = isEnabled,

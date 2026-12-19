@@ -2,6 +2,7 @@ package com.enrique.callguard.service
 
 import android.net.Uri
 import android.os.Build
+import android.os.CancellationSignal
 import android.os.SystemClock
 import android.provider.ContactsContract
 import android.telecom.Call
@@ -28,8 +29,10 @@ class CallScreeningServiceImpl : CallScreeningService() {
             callDetails.callDirection != Call.Details.DIRECTION_INCOMING
         ) return
 
-        val number = callDetails.handle?.schemeSpecificPart.orEmpty()
-        val verification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val enabled = repository.screeningEnabledNow()
+        val cancellation = CancellationSignal()
+        val number = if (enabled) callDetails.handle?.schemeSpecificPart.orEmpty() else ""
+        val verification = if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             callDetails.callerNumberVerificationStatus
         } else {
             Connection.VERIFICATION_STATUS_NOT_VERIFIED
@@ -38,26 +41,29 @@ class CallScreeningServiceImpl : CallScreeningService() {
         // Telecom may unbind as soon as we respond. Let this call finish its local audit.
         CoroutineScope(Dispatchers.Main.immediate).launch {
             screenAndAudit(
+                enabled = enabled,
                 number = number,
                 verificationStatus = verification,
                 startedAt = startedAt,
                 elapsedRealtime = SystemClock::elapsedRealtime,
                 evaluate = {
-                    withContext(Dispatchers.IO) {
-                        decide(
-                            enabled = repository.isScreeningEnabled.value,
-                            blockFailed = repository.blockVerifiedSpam.value,
-                            verificationFailed = verification == Connection.VERIFICATION_STATUS_FAILED,
-                            aggressive = repository.aggressiveMode.value,
-                            silenceUnknowns = repository.silenceUnknowns.value,
-                            canSilence = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q,
-                            blacklisted = { repository.isBlacklisted(number) },
-                            contact = { inContacts(number) }
-                        )
-                    }
+                    decide(
+                        blockFailed = repository.blockVerifiedSpam.value,
+                        verificationFailed = verification == Connection.VERIFICATION_STATUS_FAILED,
+                        aggressive = repository.aggressiveMode.value,
+                        silenceUnknowns = repository.silenceUnknowns.value,
+                        canSilence = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q,
+                        blacklisted = { repository.isBlacklisted(number) },
+                        contact = { inContacts(number, cancellation) }
+                    )
                 },
                 respond = { respondToCall(callDetails, responseFor(it)) },
-                persist = { withContext(Dispatchers.IO) { repository.addCallLog(it) } },
+                persist = { log ->
+                    withContext(Dispatchers.IO) {
+                        if (log.bypassReason == TIMEOUT_REASON) cancellation.cancel()
+                        repository.addCallLog(log)
+                    }
+                },
                 report = { stage, error ->
                     Log.e("CallGuardService", "Failed $stage (${error.javaClass.simpleName})")
                 }
@@ -80,10 +86,11 @@ class CallScreeningServiceImpl : CallScreeningService() {
         return builder.build()
     }
 
-    private fun inContacts(number: String): Boolean? = try {
+    private fun inContacts(number: String, cancellation: CancellationSignal): Boolean? = try {
         val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
-        contentResolver.query(uri, arrayOf(ContactsContract.PhoneLookup._ID), null, null, null)
-            ?.use { it.moveToFirst() }
+        contentResolver.query(
+            uri, arrayOf(ContactsContract.PhoneLookup._ID), null, null, null, cancellation
+        )?.use { it.moveToFirst() }
     } catch (e: Exception) {
         Log.w("CallGuardService", "Contact lookup failed (${e.javaClass.simpleName})")
         null

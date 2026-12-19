@@ -58,8 +58,12 @@ class CallGuardRepository(private val context: Context) {
                blacklistDao.findByNumber(number) != null
     }
 
+    // The activity and service own separate repositories. Read the shared setting
+    // on every callback, and again before an in-flight decision writes history.
+    fun screeningEnabledNow(): Boolean = sharedPrefs.getBoolean(KEY_SCREENING_ENABLED, true)
+
     suspend fun addCallLog(log: ScreenedCallLog) {
-        callLogDao.insert(log)
+        if (screeningEnabledNow()) callLogDao.insert(log)
     }
 
     suspend fun setCallVerdict(id: Long, verdict: String?) {

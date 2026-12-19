@@ -13,8 +13,8 @@ android {
         applicationId = "com.enrique.callguard"
         minSdk = 26 // CallScreeningService is fully available and stable from Oreo (SDK 26)
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
